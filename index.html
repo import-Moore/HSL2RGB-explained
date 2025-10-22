@@ -200,6 +200,51 @@ function createHSVModule(){
     rgbText.text(`r=${rgb[0].toFixed(3)}, g=${rgb[1].toFixed(3)}, b=${rgb[2].toFixed(3)}`);
     rgb255.text(`r=${Math.round(rgb[0]*255)}, g=${Math.round(rgb[1]*255)}, b=${Math.round(rgb[2]*255)}`);
     swatch.style('background',rgbToHex(rgb));
+    // Lmax 横线
+  let LmaxLine = g.selectAll('.LmaxLine').data([v]);
+  LmaxLine.enter().append('line')
+    .attr('class', 'LmaxLine')
+    .attr('stroke', '#999')
+    .attr('stroke-dasharray', '3 3')
+    .merge(LmaxLine)
+    .attr('x1', 0).attr('x2', plotW)
+    .attr('y1', y(v)).attr('y2', y(v));
+
+  // Lmin 横线
+  let LminLine = g.selectAll('.LminLine').data([v*(1-s)]);
+  LminLine.enter().append('line')
+    .attr('class', 'LminLine')
+    .attr('stroke', '#bbb')
+    .attr('stroke-dasharray', '3 3')
+    .merge(LminLine)
+    .attr('x1', 0).attr('x2', plotW)
+    .attr('y1', y(v*(1-s))).attr('y2', y(v*(1-s)));
+
+  // Lmax / Lmin 标签（横线右侧）
+  let Ltext = g.selectAll('.Ltext').data([
+    { y: y(v), text: `Lmax = ${v.toFixed(2)}` },
+    { y: y(v*(1-s)), text: `Lmin = ${(v*(1-s)).toFixed(2)}` }
+  ]);
+  Ltext.enter().append('text')
+    .attr('class', 'Ltext')
+    .attr('fill', '#444')
+    .attr('font-size', '12px')
+    .merge(Ltext)
+    .attr('x', plotW + 6) // 横线右侧
+    .attr('y', d => d.y + 4)
+    .text(d => d.text);
+
+  // Hue 标签（竖线顶部）
+  let HueText = g.selectAll('.HueText').data([h]);
+  HueText.enter().append('text')
+    .attr('class', 'HueText')
+    .attr('fill', '#222')
+    .attr('font-size', '12px')
+    .attr('text-anchor', 'middle')
+    .merge(HueText)
+    .attr('x', x(h))
+    .attr('y', -3) // 竖线顶部
+    .text(`Hue = ${Math.round(h)}°`);
   }
 
   function startPlay(){ stopPlay(); timer=setInterval(()=>{
@@ -292,8 +337,9 @@ function createHSVModule(){
       const rect = swatchNode.getBoundingClientRect();
       spectrumDiv
         .style("display", "block")
-        .style("left", `${rect.left-150}px`)
-        .style("top", `${rect.bottom + 130}px`);
+        .style("position", "absolute")
+        .style("left", `${rect.left + window.scrollX - 150}px`)
+        .style("top", `${rect.bottom + window.scrollY + 10}px`);
       updateSpectrum();
     } else {
       spectrumDiv.style("display", "none");
@@ -399,6 +445,56 @@ function createHSLModule(){
     rgbText.text(`r=${rgb[0].toFixed(3)}, g=${rgb[1].toFixed(3)}, b=${rgb[2].toFixed(3)}`);
     rgb255.text(`r=${Math.round(rgb[0]*255)}, g=${Math.round(rgb[1]*255)}, b=${Math.round(rgb[2]*255)}`);
     swatch.style('background',rgbToHex(rgb));
+    let Lmax, Lmin;
+    if(l <= 0.5){ Lmax = l + s * l; Lmin = l - s * l; }
+    else { Lmax = l + s * (1 - l); Lmin = l - s * (1 - l); }
+
+    // === Lmax 横线 ===
+    let LmaxLine = g.selectAll('.LmaxLine').data([Lmax]);
+    LmaxLine.enter().append('line')
+      .attr('class', 'LmaxLine')
+      .attr('stroke', '#999')
+      .attr('stroke-dasharray', '3 3')
+      .merge(LmaxLine)
+      .attr('x1', 0).attr('x2', plotW)
+      .attr('y1', y(Lmax)).attr('y2', y(Lmax));
+
+    // === Lmin 横线 ===
+    let LminLine = g.selectAll('.LminLine').data([Lmin]);
+    LminLine.enter().append('line')
+      .attr('class', 'LminLine')
+      .attr('stroke', '#bbb')
+      .attr('stroke-dasharray', '3 3')
+      .merge(LminLine)
+      .attr('x1', 0).attr('x2', plotW)
+      .attr('y1', y(Lmin)).attr('y2', y(Lmin));
+
+    // === Lmax / Lmin 标签（横线右侧）===
+    let Ltext = g.selectAll('.Ltext').data([
+      { y: y(Lmax), text: `Lmax = ${Lmax.toFixed(2)}` },
+      { y: y(Lmin), text: `Lmin = ${Lmin.toFixed(2)}` }
+    ]);
+    Ltext.enter().append('text')
+      .attr('class', 'Ltext')
+      .attr('fill', '#444')
+      .attr('font-size', '12px')
+      .merge(Ltext)
+      .attr('x', plotW + 6)
+      .attr('y', d => d.y + 4)
+      .text(d => d.text);
+
+    // === Hue 标签（竖线顶部）===
+    let HueText = g.selectAll('.HueText').data([h]);
+    HueText.enter().append('text')
+      .attr('class', 'HueText')
+      .attr('fill', '#222')
+      .attr('font-size', '12px')
+      .attr('text-anchor', 'middle')
+      .merge(HueText)
+      .attr('x', x(h))
+      .attr('y', -3)
+      .text(`Hue = ${Math.round(h)}°`);
+
   }
 
   function startPlay(){ stopPlay(); timer=setInterval(()=>{
@@ -490,8 +586,9 @@ function createHSLModule(){
       const rect = hslSwatchNode.getBoundingClientRect();
       hslSpectrumDiv
         .style("display", "block")
-        .style("left", `${rect.left-150}px`)
-        .style("top", `${rect.bottom + 130}px`);
+        .style("position", "absolute")
+        .style("left", `${rect.left + window.scrollX - 150}px`)
+        .style("top", `${rect.bottom + window.scrollY + 10}px`);
       updateHslSpectrum();
     } else {
       hslSpectrumDiv.style("display", "none");
