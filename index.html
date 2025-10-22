@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>d3 HSV & HSL → RGB 可视化解释</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans", "Helvetica Neue", Arial; margin: 16px; color: #111 }
+    .container { display: grid; grid-template-columns: 1fr 320px; gap: 18px; align-items: start }
+    .panel { background: #fff; border: 1px solid #eee; padding: 12px; border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,0.04) }
+    .controls { display:flex; flex-direction:column; gap:10px }
+    label { font-size: 13px; color: #444 }
+    input[type=range] { width:100% }
+    .legend { display:flex; gap:8px; align-items:center }
+    .legend div { width:14px; height:14px; border-radius:3px }
+    .swatch { height:36px; border-radius:6px; border:1px solid #ccc; cursor:pointer }
+    .dashboard { display:grid; grid-template-columns: 1fr 1fr; gap:8px }
+    .stat { font-size: 13px; background:#fafafa; padding:8px; border-radius:6px; border:1px solid #eee }
+    svg { width:100%; height:420px }
+    .axis text { font-size:12px }
+    .playbtn { padding:8px 10px; border-radius:6px; border:1px solid #ddd; background:#f6f6f6; cursor:pointer }
+  </style>
+</head>
+<body>
+  <h2>d3.js — HSV → RGB & HSL → RGB 二维光谱可视化</h2>
+  <p>横轴：Hue（0°→360°），纵轴：RGB 三通道数值（0→1）。用滑条调整 v/s/h 或 l/s/h；点击播放可自动让 H 从 0→360 动画循环。</p>
+
+  <!-- ===== HSV 模块 ===== -->
+  <div class="container">
+    <div class="panel">
+      <h3>HSV → RGB</h3>
+      <svg id="hsvPlot"></svg>
+      <div style="display:flex;justify-content:space-between;margin-top:8px;align-items:center">
+        <div class="legend">
+          <div style="background:#ff4d4d"></div><span style="font-size:13px">Red</span>
+          <div style="width:14px"></div>
+          <div style="background:#4caf50"></div><span style="font-size:13px">Green</span>
+          <div style="width:14px"></div>
+          <div style="background:#4d78ff"></div><span style="font-size:13px">Blue</span>
+        </div>
+        <div style="font-size:13px;color:#666">Lmax = v, Lmin = v*(1-s)</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="controls">
+        <div>
+          <label>v (value)： <span id="hsv_vval">1.00</span></label>
+          <input id="hsv_v" type="range" min="0" max="1" step="0.01" value="1">
+        </div>
+        <div>
+          <label>s (saturation)： <span id="hsv_sval">1.00</span></label>
+          <input id="hsv_s" type="range" min="0" max="1" step="0.01" value="1">
+        </div>
+        <div>
+          <label>h (hue)： <span id="hsv_hval">0°</span></label>
+          <input id="hsv_h" type="range" min="0" max="360" step="1" value="0">
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="hsv_play" class="playbtn">▶ Play</button>
+          <button id="hsv_reset" class="playbtn">Reset</button>
+          <label style="margin-left:auto;font-size:12px;color:#666">step: <input id="hsv_step" value="1" style="width:48px;margin-left:4px"></label>
+        </div>
+
+        <div class="dashboard">
+          <div class="stat"><strong>HSV</strong><div id="hsvText">h=0°, s=1.00, v=1.00</div></div>
+          <div class="stat"><strong>RGB (0~1)</strong><div id="hsvRGB">r=1.00, g=0.00, b=0.00</div></div>
+          <div class="stat"><strong>RGB (0~255)</strong><div id="hsvRGB255">r=255, g=0, b=0</div></div>
+          <div class="stat" style="display:flex;align-items:center;gap:8px">
+            <div><strong>Color</strong><div id="hsvSwatch" class="swatch"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== HSL 模块 ===== -->
+  <div class="container" style="margin-top:32px">
+    <div class="panel">
+      <h3>HSL → RGB</h3>
+      <svg id="hslPlot"></svg>
+      <div style="display:flex;justify-content:space-between;margin-top:8px;align-items:center">
+        <div class="legend">
+          <div style="background:#ff4d4d"></div><span style="font-size:13px">Red</span>
+          <div style="width:14px"></div>
+          <div style="background:#4caf50"></div><span style="font-size:13px">Green</span>
+          <div style="width:14px"></div>
+          <div style="background:#4d78ff"></div><span style="font-size:13px">Blue</span>
+        </div>
+        <div style="font-size:13px;color:#666">亮度 L 对应水平线</div>
+      </div>
+    </div>
+    <div class="panel">
+      <div class="controls">
+        <div>
+          <label>l (lightness)： <span id="hsl_lval">0.50</span></label>
+          <input id="hsl_l" type="range" min="0" max="1" step="0.01" value="0.5">
+        </div>
+        <div>
+          <label>s (saturation)： <span id="hsl_sval">1.00</span></label>
+          <input id="hsl_s" type="range" min="0" max="1" step="0.01" value="1">
+        </div>
+        <div>
+          <label>h (hue)： <span id="hsl_hval">0°</span></label>
+          <input id="hsl_h" type="range" min="0" max="360" step="1" value="0">
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <button id="hsl_play" class="playbtn">▶ Play</button>
+          <button id="hsl_reset" class="playbtn">Reset</button>
+          <label style="margin-left:auto;font-size:12px;color:#666">step: <input id="hsl_step" value="1" style="width:48px;margin-left:4px"></label>
+        </div>
+
+        <div class="dashboard">
+          <div class="stat"><strong>HSL</strong><div id="hslText">h=0°, s=1.00, l=0.50</div></div>
+          <div class="stat"><strong>RGB (0~1)</strong><div id="hslRGB">r=1.00, g=0.00, b=0.00</div></div>
+          <div class="stat"><strong>RGB (0~255)</strong><div id="hslRGB255">r=255, g=0, b=0</div></div>
+          <div class="stat" style="display:flex;align-items:center;gap:8px">
+            <div><strong>Color</strong><div id="hslSwatch" class="swatch"></div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+// ====== HSV → RGB 模块逻辑 ======
+function createHSVModule(){
+  const width = 820, height=420, margin={top:20,right:20,bottom:40,left:48};
+  const svg = d3.select('#hsvPlot').attr('viewBox',`0 0 ${width} ${height}`);
+  const plotW = width - margin.left - margin.right;
+  const plotH = height - margin.top - margin.bottom;
+  const g = svg.append('g').attr('transform',`translate(${margin.left},${margin.top})`);
+  const x = d3.scaleLinear().domain([0,360]).range([0,plotW]);
+  const y = d3.scaleLinear().domain([0,1]).range([plotH,0]);
+  g.append('g').attr('transform',`translate(0,${plotH})`).attr('class','axis').call(d3.axisBottom(x).ticks(12).tickFormat(d=>d+'°'));
+  g.append('g').attr('class','axis').call(d3.axisLeft(y).ticks(5));
+  g.append('text').attr('x',plotW/2).attr('y',plotH+34).attr('text-anchor','middle').attr('fill','#444').text('Hue (°)');
+  g.append('text').attr('x',-40).attr('y',-6).attr('text-anchor','start').attr('fill','#444').text('RGB (0-1)');
+  const lineR = d3.line().x(d=>x(d.h)).y(d=>y(d.r)).curve(d3.curveLinear);
+  const lineG = d3.line().x(d=>x(d.h)).y(d=>y(d.g)).curve(d3.curveLinear);
+  const lineB = d3.line().x(d=>x(d.h)).y(d=>y(d.b)).curve(d3.curveLinear);
+  const pathR = g.append('path').attr('stroke','#ff4d4d').attr('stroke-width',2).attr('fill','none');
+  const pathG = g.append('path').attr('stroke','#4caf50').attr('stroke-width',2).attr('fill','none');
+  const pathB = g.append('path').attr('stroke','#4d78ff').attr('stroke-width',2).attr('fill','none');
+  const marker = g.append('line').attr('y1',0).attr('y2',plotH).attr('stroke','#333').attr('stroke-dasharray','4 3');
+
+  function computeSpectrum(v,s){
+    const Lmax=v,Lmin=v*(1-s);
+    const arr=[];
+    for(let h=0;h<=360;h++){
+      const hh=h%360, sector=Math.floor(hh/60), t=(hh%60)/60;
+      let r,g,b;
+      switch(sector){
+        case 0: r=Lmax;b=Lmin;g=Lmin+(Lmax-Lmin)*t;break;
+        case 1: g=Lmax;b=Lmin;r=Lmax-(Lmax-Lmin)*t;break;
+        case 2: g=Lmax;r=Lmin;b=Lmin+(Lmax-Lmin)*t;break;
+        case 3: b=Lmax;r=Lmin;g=Lmax-(Lmax-Lmin)*t;break;
+        case 4: b=Lmax;g=Lmin;r=Lmin+(Lmax-Lmin)*t;break;
+        case 5: r=Lmax;g=Lmin;b=Lmax-(Lmax-Lmin)*t;break;
+        default: r=g=b=Lmin;
+      }
+      arr.push({h,r,g,b});
+    }
+    return arr;
+  }
+
+  function rgbFromHVS(h,v,s){
+    const Lmax=v,Lmin=v*(1-s);
+    const hh=((h%360)+360)%360;
+    const sector=Math.floor(hh/60), t=(hh%60)/60;
+    let r,g,b;
+    switch(sector){
+      case 0: r=Lmax;b=Lmin;g=Lmin+(Lmax-Lmin)*t;break;
+      case 1: g=Lmax;b=Lmin;r=Lmax-(Lmax-Lmin)*t;break;
+      case 2: g=Lmax;r=Lmin;b=Lmin+(Lmax-Lmin)*t;break;
+      case 3: b=Lmax;r=Lmin;g=Lmax-(Lmax-Lmin)*t;break;
+      case 4: b=Lmax;g=Lmin;r=Lmin+(Lmax-Lmin)*t;break;
+      case 5: r=Lmax;g=Lmin;b=Lmax-(Lmax-Lmin)*t;break;
+      default: r=g=b=Lmin;
+    }
+    return [r,g,b];
+  }
+
+  const vSlider=d3.select('#hsv_v'),sSlider=d3.select('#hsv_s'),hSlider=d3.select('#hsv_h');
+  const vVal=d3.select('#hsv_vval'),sVal=d3.select('#hsv_sval'),hVal=d3.select('#hsv_hval');
+  const hsvText=d3.select('#hsvText'),rgbText=d3.select('#hsvRGB'),rgb255=d3.select('#hsvRGB255'),swatch=d3.select('#hsvSwatch');
+  const playBtn=d3.select('#hsv_play'),resetBtn=d3.select('#hsv_reset'),stepInput=d3.select('#hsv_step');
+  let playing=false,timer=null;
+
+  function rgbToHex(rgb){return `rgb(${Math.round(rgb[0]*255)}, ${Math.round(rgb[1]*255)}, ${Math.round(rgb[2]*255)})`; }
+
+  function updateAll(){
+    const v=+vSlider.property('value'), s=+sSlider.property('value'), h=+hSlider.property('value');
+    vVal.text(v.toFixed(2)); sVal.text(s.toFixed(2)); hVal.text(h+'°');
+    const data=computeSpectrum(v,s);
+    pathR.datum(data).attr('d',lineR); pathG.datum(data).attr('d',lineG); pathB.datum(data).attr('d',lineB);
+    marker.attr('x1',x(h)).attr('x2',x(h));
+    hsvText.text(`h=${h}°, s=${s.toFixed(2)}, v=${v.toFixed(2)}`);
+    const rgb=rgbFromHVS(h,v,s);
+    rgbText.text(`r=${rgb[0].toFixed(3)}, g=${rgb[1].toFixed(3)}, b=${rgb[2].toFixed(3)}`);
+    rgb255.text(`r=${Math.round(rgb[0]*255)}, g=${Math.round(rgb[1]*255)}, b=${Math.round(rgb[2]*255)}`);
+    swatch.style('background',rgbToHex(rgb));
+  }
+
+  function startPlay(){ stopPlay(); timer=setInterval(()=>{
+    const step=Number(stepInput.property('value'))||1;
+    let h=+hSlider.property('value'); h=(h+step)%361; if(h>360) h=0; hSlider.property('value',Math.round(h));
+    updateAll();
+  },60); }
+  function stopPlay(){ if(timer) clearInterval(timer); timer=null; playing=false; playBtn.text('▶ Play'); }
+
+  vSlider.on('input',updateAll); sSlider.on('input',updateAll); hSlider.on('input',updateAll);
+  playBtn.on('click',()=>{ playing=!playing; playBtn.text(playing?'⏸ Pause':'▶ Play'); playing?startPlay():stopPlay(); });
+  resetBtn.on('click',()=>{ stopPlay(); vSlider.property('value',1); sSlider.property('value',1); hSlider.property('value',0); updateAll(); });
+
+  updateAll();
+  // =========== 光谱图显示在颜色块下方 ==============
+  const swatchNode = document.getElementById("hsvSwatch");
+
+  // 创建独立光谱容器，不嵌入到 swatchNode 内
+  const spectrumDiv = d3.select("body")
+    .append("div")
+    .attr("id", "spectrumPanel")
+    .style("position", "absolute")
+    .style("display", "none")
+    .style("width", "300px")
+    .style("height", "200px")
+  //   .style("border", "10px solid #ccc")
+    .style("border-radius", "6px")
+    .style("background", "#fff")
+    .style("z-index", "9999");
+
+  const canvas = d3.select("#spectrumPanel")
+    .append("canvas")
+    .attr("width", 300)
+    .attr("height", 200)
+    .style("width", "100%")
+    .style("height", "100%")
+    .style("cursor", "crosshair")
+    .node();
+
+  const ctx = canvas.getContext("2d");
+
+  // 十字标记
+  function drawCross(h, s) {
+    const w = canvas.width, hgt = canvas.height;
+    const x = (h / 360) * w;
+    const y = (1 - s) * hgt;
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(x, 0);
+    ctx.lineTo(x, hgt);
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+
+  // 绘制光谱
+  function drawSpectrum(v) {
+    const w = canvas.width, h = canvas.height;
+    const img = ctx.createImageData(w, h);
+    let idx = 0;
+    for (let j = 0; j < h; j++) {
+      const s = 1 - j / (h - 1);
+      for (let i = 0; i < w; i++) {
+        const hue = (i / (w - 1)) * 360;
+        const [r, g, b] = rgbFromHVS(hue, v, s);
+        img.data[idx++] = Math.round(r * 255);
+        img.data[idx++] = Math.round(g * 255);
+        img.data[idx++] = Math.round(b * 255);
+        img.data[idx++] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  // 更新光谱
+  function updateSpectrum() {
+    const v = +vSlider.property("value");
+    const h = +hSlider.property("value");
+    const s = +sSlider.property("value");
+    drawSpectrum(v);
+    drawCross(h, s);
+  }
+
+  // 点击色块开关光谱图
+  let spectrumVisible = false;
+  swatch.on("click", () => {
+    spectrumVisible = !spectrumVisible;
+    if (spectrumVisible) {
+      const rect = swatchNode.getBoundingClientRect();
+      spectrumDiv
+        .style("display", "block")
+        .style("left", `${rect.left-150}px`)
+        .style("top", `${rect.bottom + 130}px`);
+      updateSpectrum();
+    } else {
+      spectrumDiv.style("display", "none");
+    }
+  });
+
+  // 点击或拖动选择 hue/saturation
+  let dragging = false;
+  function setHueSatFromEvent(e) {
+    const rect = canvas.getBoundingClientRect();
+    let x = e.clientX - rect.left;
+    let y = e.clientY - rect.top;
+    x = Math.max(0, Math.min(canvas.width, x));
+    y = Math.max(0, Math.min(canvas.height, y));
+    const hue = (x / canvas.width) * 360;
+    const sat = 1 - y / canvas.height;
+    hSlider.property("value", hue);
+    sSlider.property("value", sat);
+    updateAll();
+    drawSpectrum(+vSlider.property("value"));
+    drawCross(hue, sat);
+  }
+
+  canvas.addEventListener("mousedown", (e) => { dragging = true; setHueSatFromEvent(e); });
+  canvas.addEventListener("mousemove", (e) => { if (dragging) setHueSatFromEvent(e); });
+  window.addEventListener("mouseup", () => { dragging = false; });
+
+  // 当 v/h/s 改变时更新光谱
+  vSlider.on("input.spectrum", updateSpectrum);
+  sSlider.on("input.spectrum", updateSpectrum);
+  hSlider.on("input.spectrum", updateSpectrum);
+}
+
+// ====== HSL → RGB 模块逻辑 ======
+function createHSLModule(){
+  const width = 820, height=420, margin={top:20,right:20,bottom:40,left:48};
+  const svg = d3.select('#hslPlot').attr('viewBox',`0 0 ${width} ${height}`);
+  const plotW = width - margin.left - margin.right;
+  const plotH = height - margin.top - margin.bottom;
+  const g = svg.append('g').attr('transform',`translate(${margin.left},${margin.top})`);
+  const x = d3.scaleLinear().domain([0,360]).range([0,plotW]);
+  const y = d3.scaleLinear().domain([0,1]).range([plotH,0]);
+  g.append('g').attr('transform',`translate(0,${plotH})`).attr('class','axis').call(d3.axisBottom(x).ticks(12).tickFormat(d=>d+'°'));
+  g.append('g').attr('class','axis').call(d3.axisLeft(y).ticks(5));
+  g.append('text').attr('x',plotW/2).attr('y',plotH+34).attr('text-anchor','middle').attr('fill','#444').text('Hue (°)');
+  g.append('text').attr('x',-40).attr('y',-6).attr('text-anchor','start').attr('fill','#444').text('RGB (0-1)');
+
+  const lineR = d3.line().x(d=>x(d.h)).y(d=>y(d.r)).curve(d3.curveLinear);
+  const lineG = d3.line().x(d=>x(d.h)).y(d=>y(d.g)).curve(d3.curveLinear);
+  const lineB = d3.line().x(d=>x(d.h)).y(d=>y(d.b)).curve(d3.curveLinear);
+  const pathR = g.append('path').attr('stroke','#ff4d4d').attr('stroke-width',2).attr('fill','none');
+  const pathG = g.append('path').attr('stroke','#4caf50').attr('stroke-width',2).attr('fill','none');
+  const pathB = g.append('path').attr('stroke','#4d78ff').attr('stroke-width',2).attr('fill','none');
+
+  const marker = g.append('line').attr('y1',0).attr('y2',plotH).attr('stroke','#333').attr('stroke-dasharray','4 3');
+  const hline = g.append('line').attr('x1',0).attr('x2',plotW).attr('stroke','#aaa').attr('stroke-dasharray','2 3');
+
+  function hslToRgb(h,l,s){
+    let Lmax,Lmin;
+    if(l<=0.5){ Lmax=l+s*l; Lmin=l-s*l; }
+    else{ Lmax=l+s*(1-l); Lmin=l-s*(1-l); }
+    const hh=((h%360)+360)%360;
+    const sector=Math.floor(hh/60), t=(hh%60)/60;
+    let r,g,b;
+    switch(sector){
+      case 0: r=Lmax; b=Lmin; g=Lmin+(Lmax-Lmin)*t; break;
+      case 1: g=Lmax; b=Lmin; r=Lmax-(Lmax-Lmin)*t; break;
+      case 2: g=Lmax; r=Lmin; b=Lmin+(Lmax-Lmin)*t; break;
+      case 3: b=Lmax; r=Lmin; g=Lmax-(Lmax-Lmin)*t; break;
+      case 4: b=Lmax; g=Lmin; r=Lmin+(Lmax-Lmin)*t; break;
+      case 5: r=Lmax; g=Lmin; b=Lmax-(Lmax-Lmin)*t; break;
+      default: r=g=b=Lmin;
+    }
+    return [r,g,b];
+  }
+
+  function computeSpectrum(l,s){
+    const arr=[];
+    for(let h=0;h<=360;h++){
+      const [r,g,b]=hslToRgb(h,l,s);
+      arr.push({h,r,g,b});
+    }
+    return arr;
+  }
+
+  const lSlider=d3.select('#hsl_l'),sSlider=d3.select('#hsl_s'),hSlider=d3.select('#hsl_h');
+  const lVal=d3.select('#hsl_lval'),sVal=d3.select('#hsl_sval'),hVal=d3.select('#hsl_hval');
+  const hslText=d3.select('#hslText'),rgbText=d3.select('#hslRGB'),rgb255=d3.select('#hslRGB255'),swatch=d3.select('#hslSwatch');
+  const playBtn=d3.select('#hsl_play'),resetBtn=d3.select('#hsl_reset'),stepInput=d3.select('#hsl_step');
+  let playing=false,timer=null;
+
+  function rgbToHex(rgb){return `rgb(${Math.round(rgb[0]*255)}, ${Math.round(rgb[1]*255)}, ${Math.round(rgb[2]*255)})`; }
+
+  function updateAll(){
+    const l=+lSlider.property('value'), s=+sSlider.property('value'), h=+hSlider.property('value');
+    lVal.text(l.toFixed(2)); sVal.text(s.toFixed(2)); hVal.text(h+'°');
+    const data=computeSpectrum(l,s);
+    pathR.datum(data).attr('d',lineR); pathG.datum(data).attr('d',lineG); pathB.datum(data).attr('d',lineB);
+    marker.attr('x1',x(h)).attr('x2',x(h));
+    hline.attr('y1',y(l)).attr('y2',y(l));
+    hslText.text(`h=${h}°, s=${s.toFixed(2)}, l=${l.toFixed(2)}`);
+    const rgb=hslToRgb(h,l,s);
+    rgbText.text(`r=${rgb[0].toFixed(3)}, g=${rgb[1].toFixed(3)}, b=${rgb[2].toFixed(3)}`);
+    rgb255.text(`r=${Math.round(rgb[0]*255)}, g=${Math.round(rgb[1]*255)}, b=${Math.round(rgb[2]*255)}`);
+    swatch.style('background',rgbToHex(rgb));
+  }
+
+  function startPlay(){ stopPlay(); timer=setInterval(()=>{
+    const step=Number(stepInput.property('value'))||1;
+    let h=+hSlider.property('value'); h=(h+step)%361; if(h>360) h=0; hSlider.property('value',Math.round(h));
+    updateAll();
+  },60); }
+  function stopPlay(){ if(timer) clearInterval(timer); timer=null; playing=false; playBtn.text('▶ Play'); }
+
+  lSlider.on('input',updateAll); sSlider.on('input',updateAll); hSlider.on('input',updateAll);
+  playBtn.on('click',()=>{ playing=!playing; playBtn.text(playing?'⏸ Pause':'▶ Play'); playing?startPlay():stopPlay(); });
+  resetBtn.on('click',()=>{ stopPlay(); lSlider.property('value',0.5); sSlider.property('value',1); hSlider.property('value',0); updateAll(); });
+
+  updateAll();
+  // 假设 HSL 模块中的滑条节点和 updateAll 已经存在
+  const hslSwatchNode = document.getElementById("hslSwatch");
+
+  // 创建独立光谱容器
+  const hslSpectrumDiv = d3.select("body")
+    .append("div")
+    .attr("id", "hslSpectrumPanel")
+    .style("position", "absolute")
+    .style("display", "none")
+    .style("width", "300px")
+    .style("height", "200px")
+    .style("border-radius", "6px")
+    .style("background", "#fff")
+    .style("z-index", "9999");
+
+  const hslCanvas = d3.select("#hslSpectrumPanel")
+    .append("canvas")
+    .attr("width", 300)
+    .attr("height", 200)
+    .style("width", "100%")
+    .style("height", "100%")
+    .style("cursor", "crosshair")
+    .node();
+
+  const hslCtx = hslCanvas.getContext("2d");
+
+  // 十字标记
+  function drawHslCross(h, s) {
+    const w = hslCanvas.width, hgt = hslCanvas.height;
+    const x = (h / 360) * w;
+    const y = (1 - s) * hgt;
+    hslCtx.strokeStyle = "#000";
+    hslCtx.lineWidth = 1;
+    hslCtx.beginPath();
+    hslCtx.moveTo(x, 0);
+    hslCtx.lineTo(x, hgt);
+    hslCtx.moveTo(0, y);
+    hslCtx.lineTo(w, y);
+    hslCtx.stroke();
+  }
+
+  // 绘制光谱
+  function drawHslSpectrum(l) {
+    const w = hslCanvas.width, h = hslCanvas.height;
+    const img = hslCtx.createImageData(w, h);
+    let idx = 0;
+    for (let j = 0; j < h; j++) {
+      const s = 1 - j / (h - 1);
+      for (let i = 0; i < w; i++) {
+        const hue = (i / (w - 1)) * 360;
+        const [r, g, b] = hslToRgb(hue, l, s); // 使用 HSL→RGB 算法
+        img.data[idx++] = Math.round(r * 255);
+        img.data[idx++] = Math.round(g * 255);
+        img.data[idx++] = Math.round(b * 255);
+        img.data[idx++] = 255;
+      }
+    }
+    hslCtx.putImageData(img, 0, 0);
+  }
+
+  // 更新光谱
+  function updateHslSpectrum() {
+    const l = +lSlider.property("value");
+    const h = +hSlider.property("value");
+    const s = +sSlider.property("value");
+    drawHslSpectrum(l);
+    drawHslCross(h, s);
+  }
+
+  // 点击色块开关光谱图
+  let hslSpectrumVisible = false;
+  swatch.on("click", () => {
+    hslSpectrumVisible = !hslSpectrumVisible;
+    if (hslSpectrumVisible) {
+      const rect = hslSwatchNode.getBoundingClientRect();
+      hslSpectrumDiv
+        .style("display", "block")
+        .style("left", `${rect.left-150}px`)
+        .style("top", `${rect.bottom + 130}px`);
+      updateHslSpectrum();
+    } else {
+      hslSpectrumDiv.style("display", "none");
+    }
+  });
+
+  // 点击或拖动选择 hue/saturation
+  let hslDragging = false;
+  function setHslHueSatFromEvent(e) {
+    const rect = hslCanvas.getBoundingClientRect();
+    let x = e.clientX - rect.left;
+    let y = e.clientY - rect.top;
+    x = Math.max(0, Math.min(hslCanvas.width, x));
+    y = Math.max(0, Math.min(hslCanvas.height, y));
+    const hue = (x / hslCanvas.width) * 360;
+    const sat = 1 - y / hslCanvas.height;
+    hSlider.property("value", hue);
+    sSlider.property("value", sat);
+    updateAll(); // HSL 模块的全局更新函数
+    drawHslSpectrum(+lSlider.property("value"));
+    drawHslCross(hue, sat);
+  }
+
+  hslCanvas.addEventListener("mousedown", (e) => { hslDragging = true; setHslHueSatFromEvent(e); });
+  hslCanvas.addEventListener("mousemove", (e) => { if (hslDragging) setHslHueSatFromEvent(e); });
+  window.addEventListener("mouseup", () => { hslDragging = false; });
+
+  // 当 l/h/s 改变时更新光谱
+  lSlider.on("input.spectrum", updateHslSpectrum);
+  sSlider.on("input.spectrum", updateHslSpectrum);
+  hSlider.on("input.spectrum", updateHslSpectrum);
+
+}
+
+createHSVModule();
+createHSLModule();
+
+</script>
+</body>
+</html>
